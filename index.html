@@ -1,0 +1,2963 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#080c18" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="TrekSafe" />
+  <meta name="description" content="IoT Trekking Safety System – Real-time health & environmental monitoring" />
+
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+
+  <title>TrekSafe Monitor</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;400;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+  <!-- Leaflet Map -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<style>
+/* ================================================================
+   CSS CUSTOM PROPERTIES – "Summit HUD" Design System
+   ================================================================ */
+:root {
+  --bg-deep:      #080c18;
+  --bg-mid:       #0d1428;
+  --bg-card:      #111827;
+  --bg-card2:     #161f35;
+  --border:       #1e2d4a;
+  --border-glow:  #00e676;
+
+  --green:        #00e676;
+  --green-dim:    #00a854;
+  --green-glow:   rgba(0,230,118,0.18);
+  --amber:        #ffab00;
+  --amber-glow:   rgba(255,171,0,0.18);
+  --red:          #ef4444;
+  --red-glow:     rgba(239,68,68,0.22);
+  --blue:         #38bdf8;
+  --purple:       #a78bfa;
+  --text-primary: #e8f4f8;
+  --text-muted:   #6b8ba4;
+  --text-dim:     #3a5068;
+
+  --font-hud:     'Orbitron', monospace;
+  --font-ui:      'Rajdhani', sans-serif;
+  --font-mono:    'Share Tech Mono', monospace;
+
+  --nav-h:        68px;
+  --header-h:     56px;
+  --radius:       4px;
+  --transition:   0.25s cubic-bezier(0.4,0,0.2,1);
+}
+
+/* ── Reset ── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { height: 100%; overflow: hidden; }
+body {
+  font-family: var(--font-ui);
+  background: var(--bg-deep);
+  color: var(--text-primary);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+
+/* ── Scan-line overlay ── */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0,0,0,0.06) 2px,
+    rgba(0,0,0,0.06) 4px
+  );
+  pointer-events: none;
+  z-index: 9999;
+}
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: var(--bg-mid); }
+::-webkit-scrollbar-thumb { background: var(--green-dim); border-radius: 2px; }
+
+/* ================================================================
+   HEADER
+   ================================================================ */
+#app-header {
+  height: var(--header-h);
+  background: var(--bg-mid);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 100;
+}
+#app-header::after {
+  content: '';
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--green), transparent);
+  opacity: 0.5;
+}
+.header-logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.header-logo .logo-icon {
+  width: 32px; height: 32px;
+  background: linear-gradient(135deg, var(--green), var(--blue));
+  clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+.header-logo span {
+  font-family: var(--font-hud);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--green);
+  letter-spacing: 2px;
+}
+.header-logo small {
+  font-family: var(--font-ui);
+  font-size: 10px;
+  color: var(--text-muted);
+  letter-spacing: 1px;
+  display: block;
+  margin-top: -2px;
+  font-weight: 400;
+}
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#bt-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: var(--transition);
+  letter-spacing: 0.5px;
+}
+#bt-btn:hover { border-color: var(--green); color: var(--green); }
+#bt-btn.connected { border-color: var(--green); color: var(--green); background: var(--green-glow); }
+#bt-btn.connected .bt-dot { background: var(--green); animation: pulse-dot 2s infinite; }
+.bt-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  flex-shrink: 0;
+}
+@keyframes pulse-dot {
+  0%,100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+.status-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 3px 8px;
+  border-radius: 2px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  letter-spacing: 1px;
+}
+.status-tag.live { border-color: var(--green); color: var(--green); }
+
+/* ================================================================
+   MAIN CONTENT AREA
+   ================================================================ */
+#main-content {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  position: relative;
+}
+
+/* ================================================================
+   BOTTOM NAV
+   ================================================================ */
+#bottom-nav {
+  height: var(--nav-h);
+  background: var(--bg-mid);
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: stretch;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 100;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+#bottom-nav::-webkit-scrollbar { display: none; }
+.nav-item {
+  flex: 1;
+  min-width: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+  transition: var(--transition);
+  position: relative;
+  padding: 4px 2px;
+  border: none;
+  background: transparent;
+  color: var(--text-dim);
+}
+.nav-item:hover { color: var(--text-muted); }
+.nav-item.active { color: var(--green); }
+.nav-item.active::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 20%; right: 20%;
+  height: 2px;
+  background: var(--green);
+  box-shadow: 0 0 8px var(--green);
+}
+.nav-item.emergency-nav { color: var(--red); }
+.nav-item.emergency-nav.active { color: var(--red); }
+.nav-item.emergency-nav.active::before { background: var(--red); box-shadow: 0 0 8px var(--red); }
+.nav-icon { font-size: 20px; line-height: 1; }
+.nav-label {
+  font-family: var(--font-ui);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  line-height: 1;
+}
+.nav-badge {
+  position: absolute;
+  top: 6px; right: 6px;
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--red);
+  border: 2px solid var(--bg-mid);
+  animation: pulse-dot 1.5s infinite;
+}
+
+/* ================================================================
+   SCREENS
+   ================================================================ */
+.screen { display: none; padding: 16px; min-height: calc(100vh - var(--header-h) - var(--nav-h)); }
+.screen.active { display: block; }
+
+/* ================================================================
+   CARDS & SECTIONS
+   ================================================================ */
+.card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  margin-bottom: 12px;
+  position: relative;
+  overflow: hidden;
+}
+.card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0;
+  width: 3px; height: 100%;
+  background: var(--green);
+  opacity: 0.6;
+}
+.card.warn::before { background: var(--amber); }
+.card.danger::before { background: var(--red); }
+.card.info::before { background: var(--blue); }
+.card.purple::before { background: var(--purple); }
+
+.card-title {
+  font-family: var(--font-hud);
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.card-title::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+/* ── Metric Grid ── */
+.metric-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.metric-grid-3 { grid-template-columns: 1fr 1fr 1fr; }
+
+.metric-box {
+  background: var(--bg-mid);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 12px;
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+  cursor: default;
+  transition: var(--transition);
+}
+.metric-box:hover { border-color: var(--green-dim); transform: translateY(-1px); }
+.metric-box.alert-box { border-color: var(--red); background: rgba(239,68,68,0.08); animation: alert-pulse 2s infinite; }
+.metric-box.warn-box  { border-color: var(--amber); background: rgba(255,171,0,0.08); }
+@keyframes alert-pulse {
+  0%,100% { box-shadow: none; }
+  50% { box-shadow: 0 0 12px rgba(239,68,68,0.4); }
+}
+.metric-icon { font-size: 22px; margin-bottom: 4px; display: block; }
+.metric-value {
+  font-family: var(--font-mono);
+  font-size: 26px;
+  font-weight: 400;
+  color: var(--green);
+  line-height: 1;
+  display: block;
+}
+.metric-value.red   { color: var(--red); }
+.metric-value.amber { color: var(--amber); }
+.metric-value.blue  { color: var(--blue); }
+.metric-unit {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  color: var(--text-muted);
+  letter-spacing: 0.5px;
+  display: block;
+  margin-top: 2px;
+}
+.metric-label {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  margin-top: 4px;
+  display: block;
+}
+
+/* ── Progress Bar ── */
+.progress-bar {
+  width: 100%; height: 6px;
+  background: var(--border);
+  border-radius: 3px;
+  overflow: hidden;
+  margin-top: 6px;
+}
+.progress-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.5s ease;
+  background: linear-gradient(90deg, var(--green-dim), var(--green));
+}
+.progress-fill.red   { background: linear-gradient(90deg, #b91c1c, var(--red)); }
+.progress-fill.amber { background: linear-gradient(90deg, #b45309, var(--amber)); }
+.progress-fill.blue  { background: linear-gradient(90deg, #0369a1, var(--blue)); }
+
+/* ── Buttons ── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border: none;
+  border-radius: var(--radius);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: var(--transition);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.btn-primary { background: var(--green); color: #000; }
+.btn-primary:hover { background: #00ff88; box-shadow: 0 0 20px var(--green-glow); }
+.btn-danger  { background: var(--red); color: #fff; }
+.btn-danger:hover  { background: #f87171; box-shadow: 0 0 20px var(--red-glow); }
+.btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text-primary); }
+.btn-outline:hover { border-color: var(--green); color: var(--green); }
+.btn-amber  { background: var(--amber); color: #000; }
+.btn-full   { width: 100%; }
+.btn-sm     { padding: 7px 14px; font-size: 11px; }
+
+/* ── Input ── */
+.input-group {
+  margin-bottom: 14px;
+}
+.input-group label {
+  display: block;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+.input-group input,
+.input-group select {
+  width: 100%;
+  background: var(--bg-mid);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 15px;
+  padding: 10px 14px;
+  outline: none;
+  transition: var(--transition);
+  -webkit-appearance: none;
+}
+.input-group input:focus,
+.input-group select:focus { border-color: var(--green); box-shadow: 0 0 0 2px var(--green-glow); }
+.input-group select option { background: var(--bg-card); color: var(--text-primary); }
+
+/* ================================================================
+   SCREEN 1 – DASHBOARD
+   ================================================================ */
+.dash-hero {
+  background: linear-gradient(135deg, var(--bg-card2) 0%, var(--bg-mid) 100%);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px 16px;
+  margin-bottom: 12px;
+  position: relative;
+  overflow: hidden;
+}
+.dash-hero::after {
+  content: '';
+  position: absolute;
+  top: -40%; right: -10%;
+  width: 200px; height: 200px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(0,230,118,0.06), transparent 70%);
+  pointer-events: none;
+}
+.dash-hero-title {
+  font-family: var(--font-hud);
+  font-size: 11px;
+  letter-spacing: 3px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+.dash-hero-status {
+  font-family: var(--font-hud);
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--green);
+  margin-bottom: 4px;
+}
+.dash-hero-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+}
+.dash-hero-sub span { color: var(--green); font-family: var(--font-mono); }
+.coords-bar {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  letter-spacing: 0.5px;
+}
+.coords-bar span { color: var(--blue); }
+
+/* ── Risk Banner ── */
+.risk-banner {
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid;
+}
+.risk-banner.safe   { background: rgba(0,230,118,0.07); border-color: var(--green); color: var(--green); }
+.risk-banner.warn   { background: var(--amber-glow); border-color: var(--amber); color: var(--amber); }
+.risk-banner.danger { background: var(--red-glow); border-color: var(--red); color: var(--red); animation: alert-pulse 1.5s infinite; }
+.risk-icon { font-size: 22px; flex-shrink: 0; }
+.risk-text small { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); margin-top: 2px; }
+
+/* ── Rest Timer Card ── */
+.rest-card {
+  background: linear-gradient(135deg, rgba(167,139,250,0.1), rgba(56,189,248,0.08));
+  border: 1px solid rgba(167,139,250,0.3);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.rest-ring {
+  width: 52px; height: 52px;
+  border-radius: 50%;
+  border: 3px solid rgba(167,139,250,0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: rgba(167,139,250,0.08);
+  position: relative;
+}
+.rest-ring svg {
+  position: absolute;
+  top: -3px; left: -3px;
+  width: 58px; height: 58px;
+  transform: rotate(-90deg);
+}
+.rest-ring circle {
+  fill: none;
+  stroke: var(--purple);
+  stroke-width: 3;
+  stroke-dasharray: 163;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 1s linear;
+}
+.rest-time {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  color: var(--purple);
+  z-index: 1;
+}
+.rest-info { flex: 1; }
+.rest-title { font-family: var(--font-hud); font-size: 10px; letter-spacing: 2px; color: var(--purple); margin-bottom: 4px; }
+.rest-msg { font-size: 12px; color: var(--text-muted); line-height: 1.4; }
+
+/* ================================================================
+   SCREEN 3 – SAFETY
+   ================================================================ */
+.risk-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.risk-item:last-child { border-bottom: none; }
+.risk-level {
+  font-family: var(--font-hud);
+  font-size: 9px;
+  letter-spacing: 1px;
+  padding: 3px 7px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+.risk-level.HIGH   { background: var(--red-glow); border: 1px solid var(--red); color: var(--red); }
+.risk-level.WARN   { background: var(--amber-glow); border: 1px solid var(--amber); color: var(--amber); }
+.risk-level.LOW    { background: var(--green-glow); border: 1px solid var(--green); color: var(--green); }
+.risk-level.NORMAL { background: var(--green-glow); border: 1px solid var(--green); color: var(--green); }
+.risk-desc { font-size: 13px; color: var(--text-primary); font-weight: 600; line-height: 1.3; }
+.risk-detail { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+
+/* Fall detected alert */
+.fall-alert {
+  background: var(--red-glow);
+  border: 1px solid var(--red);
+  border-radius: var(--radius);
+  padding: 20px;
+  text-align: center;
+  animation: alert-pulse 1s infinite;
+}
+.fall-alert .fa-icon { font-size: 48px; display: block; margin-bottom: 8px; }
+.fall-alert h2 { font-family: var(--font-hud); font-size: 18px; color: var(--red); margin-bottom: 4px; }
+.fall-alert p  { font-size: 12px; color: var(--text-muted); }
+
+/* ================================================================
+   SCREEN 5 – EMERGENCY
+   ================================================================ */
+.emergency-screen-inner {
+  min-height: calc(100vh - var(--header-h) - var(--nav-h));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 20px 16px;
+}
+.emergency-active { display: none; }
+.emergency-standby { display: none; }
+.emergency-active.visible, .emergency-standby.visible { display: block; }
+
+.emg-header {
+  width: 100%;
+  text-align: center;
+  padding: 24px 16px;
+  background: var(--red-glow);
+  border: 2px solid var(--red);
+  border-radius: var(--radius);
+  animation: alert-pulse 1s infinite;
+  margin-bottom: 16px;
+}
+.emg-icon { font-size: 56px; display: block; margin-bottom: 8px; }
+.emg-title { font-family: var(--font-hud); font-size: 22px; color: var(--red); letter-spacing: 3px; }
+.emg-sub   { font-family: var(--font-ui); font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+
+.emg-vitals {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.emg-vital {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  text-align: center;
+}
+.emg-vital-val { font-family: var(--font-mono); font-size: 24px; color: var(--red); }
+.emg-vital-lbl { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+
+.emg-actions { width: 100%; display: flex; flex-direction: column; gap: 10px; }
+.emg-actions .btn { font-size: 14px; padding: 14px; }
+
+.emg-standby-icon { font-size: 64px; text-align: center; display: block; margin: 30px 0 16px; }
+.emg-standby-title { font-family: var(--font-hud); font-size: 16px; color: var(--green); letter-spacing: 2px; text-align: center; margin-bottom: 8px; }
+.emg-standby-sub   { font-size: 13px; color: var(--text-muted); text-align: center; line-height: 1.6; }
+
+/* ================================================================
+   SCREEN 4 – BMI
+   ================================================================ */
+.bmi-meter {
+  position: relative;
+  width: 100%;
+  height: 12px;
+  background: linear-gradient(90deg,
+    #3b82f6 0%, #3b82f6 25%,
+    #22c55e 25%, #22c55e 50%,
+    #eab308 50%, #eab308 65%,
+    #ef4444 65%, #ef4444 100%
+  );
+  border-radius: 6px;
+  margin: 16px 0 8px;
+}
+.bmi-needle {
+  position: absolute;
+  top: -8px;
+  width: 3px; height: 28px;
+  background: #fff;
+  border-radius: 2px;
+  transform: translateX(-50%);
+  box-shadow: 0 0 8px rgba(255,255,255,0.7);
+  transition: left 0.6s cubic-bezier(0.4,0,0.2,1);
+}
+.bmi-labels {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-ui);
+  font-size: 10px;
+  color: var(--text-muted);
+}
+.bmi-result-value {
+  font-family: var(--font-mono);
+  font-size: 52px;
+  color: var(--green);
+  text-align: center;
+  display: block;
+  margin: 12px 0 4px;
+}
+.bmi-result-cat {
+  font-family: var(--font-hud);
+  font-size: 14px;
+  letter-spacing: 2px;
+  text-align: center;
+  margin-bottom: 4px;
+}
+.bmi-advice {
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: center;
+  line-height: 1.5;
+  margin-bottom: 12px;
+}
+
+/* ================================================================
+   SCREEN 7 – HISTORY
+   ================================================================ */
+.session-item {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  margin-bottom: 10px;
+  cursor: pointer;
+  transition: var(--transition);
+}
+.session-item:hover { border-color: var(--green-dim); }
+.session-date { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); }
+.session-stats { display: flex; gap: 16px; margin-top: 8px; flex-wrap: wrap; }
+.session-stat { font-size: 12px; color: var(--text-primary); }
+.session-stat span { color: var(--green); font-family: var(--font-mono); }
+.session-badge {
+  float: right;
+  font-family: var(--font-hud);
+  font-size: 9px;
+  padding: 2px 7px;
+  border-radius: 2px;
+  letter-spacing: 1px;
+}
+.session-badge.safe   { background: var(--green-glow); color: var(--green); border: 1px solid var(--green); }
+.session-badge.warn   { background: var(--amber-glow); color: var(--amber); border: 1px solid var(--amber); }
+.session-badge.danger { background: var(--red-glow); color: var(--red); border: 1px solid var(--red); }
+
+/* ================================================================
+   SCREEN 8 – SETTINGS
+   ================================================================ */
+.contact-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--bg-mid);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  margin-bottom: 8px;
+}
+.contact-avatar {
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--green-dim), var(--blue));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+.contact-info { flex: 1; min-width: 0; }
+.contact-name { font-size: 14px; font-weight: 700; color: var(--text-primary); }
+.contact-phone { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); }
+.contact-del {
+  background: none; border: none; color: var(--red); font-size: 18px; cursor: pointer;
+  padding: 6px; line-height: 1;
+}
+
+/* ── Auto SMS Toggle ── */
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+}
+.toggle-row:last-child { border-bottom: none; }
+.toggle-label { font-size: 14px; font-weight: 600; color: var(--text-primary); }
+.toggle-desc  { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+.toggle-switch {
+  position: relative;
+  width: 44px; height: 24px;
+  flex-shrink: 0;
+}
+.toggle-switch input { opacity: 0; width: 0; height: 0; }
+.toggle-slider {
+  position: absolute; inset: 0;
+  background: var(--border);
+  border-radius: 24px;
+  cursor: pointer;
+  transition: var(--transition);
+}
+.toggle-slider::before {
+  content: '';
+  position: absolute;
+  width: 18px; height: 18px;
+  left: 3px; top: 3px;
+  background: var(--text-muted);
+  border-radius: 50%;
+  transition: var(--transition);
+}
+.toggle-switch input:checked + .toggle-slider { background: var(--green); }
+.toggle-switch input:checked + .toggle-slider::before { transform: translateX(20px); background: #000; }
+
+/* ================================================================
+   MAP
+   ================================================================ */
+#map-container {
+  height: calc(100vh - var(--header-h) - var(--nav-h) - 100px);
+  min-height: 300px;
+  border-radius: var(--radius);
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.leaflet-container { background: #1a2332 !important; }
+
+/* ================================================================
+   CHARTS
+   ================================================================ */
+.chart-wrap {
+  position: relative;
+  height: 160px;
+  width: 100%;
+}
+
+/* ================================================================
+   MODAL
+   ================================================================ */
+.modal-overlay {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.85);
+  backdrop-filter: blur(4px);
+  z-index: 9000;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.modal-overlay.open { display: flex; }
+.modal-box {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 24px;
+  width: 100%;
+  max-width: 380px;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+.modal-title {
+  font-family: var(--font-hud);
+  font-size: 14px;
+  letter-spacing: 2px;
+  color: var(--green);
+  margin-bottom: 20px;
+}
+.modal-actions { display: flex; gap: 10px; margin-top: 20px; }
+.modal-actions .btn { flex: 1; }
+
+/* ── Rest Modal ── */
+.rest-modal { text-align: center; }
+.rest-modal .rest-emoji { font-size: 64px; margin: 10px 0; display: block; }
+.rest-modal h2 { font-family: var(--font-hud); font-size: 18px; color: var(--purple); letter-spacing: 2px; margin-bottom: 8px; }
+.rest-modal p  { font-size: 13px; color: var(--text-muted); line-height: 1.6; }
+
+/* ── Toast ── */
+#toast-container {
+  position: fixed;
+  top: 70px; left: 16px; right: 16px;
+  z-index: 9998;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+.toast {
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  animation: slide-in 0.3s ease, fade-out 0.3s ease 3.7s forwards;
+  pointer-events: auto;
+}
+.toast.danger { background: var(--red); color: #fff; border: 1px solid #f87171; }
+.toast.warn   { background: var(--amber); color: #000; border: 1px solid #fbbf24; }
+.toast.info   { background: var(--green); color: #000; border: 1px solid #34d399; }
+@keyframes slide-in  { from { transform: translateY(-20px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes fade-out  { to { opacity: 0; transform: translateY(-10px); } }
+
+/* ── Install Banner ── */
+#install-banner {
+  display: none;
+  position: fixed;
+  bottom: calc(var(--nav-h) + 10px);
+  left: 10px; right: 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--green);
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  z-index: 5000;
+  align-items: center;
+  gap: 12px;
+}
+#install-banner.show { display: flex; }
+.install-text { flex: 1; font-size: 12px; color: var(--text-primary); }
+.install-text strong { color: var(--green); font-family: var(--font-hud); font-size: 10px; letter-spacing: 1px; }
+
+/* ── Section title ── */
+.section-title {
+  font-family: var(--font-hud);
+  font-size: 11px;
+  letter-spacing: 3px;
+  color: var(--green);
+  text-transform: uppercase;
+  margin-bottom: 14px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* ── Divider ── */
+.divider { height: 1px; background: var(--border); margin: 16px 0; }
+
+/* Utility */
+.text-green  { color: var(--green) !important; }
+.text-red    { color: var(--red) !important; }
+.text-amber  { color: var(--amber) !important; }
+.text-muted  { color: var(--text-muted) !important; }
+.text-center { text-align: center !important; }
+.mt-8  { margin-top: 8px; }
+.mt-12 { margin-top: 12px; }
+.mb-8  { margin-bottom: 8px; }
+.gap-8 { gap: 8px; }
+.flex  { display: flex; }
+.flex-col { flex-direction: column; }
+.align-center { align-items: center; }
+.w-full { width: 100%; }
+.hidden { display: none !important; }
+
+/* ── Spinner ── */
+.spinner {
+  width: 24px; height: 24px;
+  border: 3px solid var(--border);
+  border-top-color: var(--green);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<!-- ================================================================
+     HEADER
+     ================================================================ -->
+<header id="app-header">
+  <div class="header-logo">
+    <div class="logo-icon">⛰️</div>
+    <div>
+      <span>TREKSAFE</span>
+      <small>SUMMIT MONITOR</small>
+    </div>
+  </div>
+  <div class="header-right">
+    <span class="status-tag" id="live-tag">OFFLINE</span>
+    <button id="bt-btn" onclick="connectBluetooth()">
+      <span class="bt-dot"></span>
+      <span id="bt-label">CONNECT</span>
+    </button>
+  </div>
+</header>
+
+<!-- ================================================================
+     TOAST CONTAINER
+     ================================================================ -->
+<div id="toast-container"></div>
+
+<!-- ================================================================
+     MAIN CONTENT
+     ================================================================ -->
+<main id="main-content">
+
+  <!-- ======== SCREEN 1: DASHBOARD ======== -->
+  <section id="screen-dashboard" class="screen active">
+
+    <!-- Hero card -->
+    <div class="dash-hero">
+      <div class="dash-hero-title">⛰️ TREKKING SESSION</div>
+      <div class="dash-hero-status" id="dash-status">STANDBY</div>
+      <div class="dash-hero-sub">Altitude: <span id="dash-alt">—</span> m &nbsp;|&nbsp; Session: <span id="dash-time">00:00:00</span></div>
+      <div class="coords-bar">
+        📍 LAT <span id="dash-lat">—</span> &nbsp; LON <span id="dash-lon">—</span>
+      </div>
+    </div>
+
+    <!-- Risk Banner -->
+    <div class="risk-banner safe" id="risk-banner">
+      <span class="risk-icon">✅</span>
+      <div class="risk-text">
+        <div id="risk-banner-msg">All systems nominal</div>
+        <small id="risk-banner-sub">Connect ESP32 to start monitoring</small>
+      </div>
+    </div>
+
+    <!-- Rest Timer -->
+    <div class="rest-card" id="rest-card">
+      <div class="rest-ring" id="rest-ring">
+        <svg viewBox="0 0 58 58">
+          <circle cx="29" cy="29" r="26" id="rest-circle" stroke-dashoffset="0"/>
+        </svg>
+        <span class="rest-time" id="rest-display">--:--</span>
+      </div>
+      <div class="rest-info">
+        <div class="rest-title">REST REMINDER</div>
+        <div class="rest-msg" id="rest-msg">Complete BMI profile to activate rest reminders</div>
+      </div>
+    </div>
+
+    <!-- Key Metrics Grid -->
+    <div class="card-title">🫀 VITAL SIGNS</div>
+    <div class="metric-grid">
+      <div class="metric-box" id="mb-hr">
+        <span class="metric-icon">💓</span>
+        <span class="metric-value" id="mv-hr">—</span>
+        <span class="metric-unit">BPM</span>
+        <span class="metric-label">Heart Rate</span>
+        <div class="progress-bar"><div class="progress-fill" id="pf-hr" style="width:0%"></div></div>
+      </div>
+      <div class="metric-box" id="mb-spo2">
+        <span class="metric-icon">🫁</span>
+        <span class="metric-value" id="mv-spo2">—</span>
+        <span class="metric-unit">%</span>
+        <span class="metric-label">SpO₂</span>
+        <div class="progress-bar"><div class="progress-fill blue" id="pf-spo2" style="width:0%"></div></div>
+      </div>
+      <div class="metric-box" id="mb-alt">
+        <span class="metric-icon">🏔️</span>
+        <span class="metric-value blue" id="mv-alt">—</span>
+        <span class="metric-unit">meters</span>
+        <span class="metric-label">Altitude</span>
+        <div class="progress-bar"><div class="progress-fill blue" id="pf-alt" style="width:0%"></div></div>
+      </div>
+      <div class="metric-box" id="mb-temp">
+        <span class="metric-icon">🌡️</span>
+        <span class="metric-value amber" id="mv-temp">—</span>
+        <span class="metric-unit">°C</span>
+        <span class="metric-label">Temperature</span>
+        <div class="progress-bar"><div class="progress-fill amber" id="pf-temp" style="width:0%"></div></div>
+      </div>
+      <div class="metric-box" id="mb-hum">
+        <span class="metric-icon">💧</span>
+        <span class="metric-value blue" id="mv-hum">—</span>
+        <span class="metric-unit">%</span>
+        <span class="metric-label">Humidity</span>
+        <div class="progress-bar"><div class="progress-fill blue" id="pf-hum" style="width:0%"></div></div>
+      </div>
+      <div class="metric-box" id="mb-fall">
+        <span class="metric-icon">🫸</span>
+        <span class="metric-value" id="mv-fall">—</span>
+        <span class="metric-unit">status</span>
+        <span class="metric-label">Fall Detect</span>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- ======== SCREEN 2: HEALTH ======== -->
+  <section id="screen-health" class="screen">
+    <div class="section-title">❤️ HEALTH METRICS</div>
+
+    <div class="card">
+      <div class="card-title">💓 Heart Rate Trend (BPM)</div>
+      <div class="metric-grid-3 mb-8">
+        <div style="text-align:center">
+          <div style="font-family:var(--font-mono);font-size:20px;color:var(--green)" id="hr-current">—</div>
+          <div style="font-size:10px;color:var(--text-muted)">CURRENT</div>
+        </div>
+        <div style="text-align:center">
+          <div style="font-family:var(--font-mono);font-size:20px;color:var(--amber)" id="hr-avg">—</div>
+          <div style="font-size:10px;color:var(--text-muted)">AVG</div>
+        </div>
+        <div style="text-align:center">
+          <div style="font-family:var(--font-mono);font-size:20px;color:var(--red)" id="hr-max">—</div>
+          <div style="font-size:10px;color:var(--text-muted)">MAX</div>
+        </div>
+      </div>
+      <div class="chart-wrap"><canvas id="chart-hr"></canvas></div>
+    </div>
+
+    <div class="card info">
+      <div class="card-title">🫁 SpO₂ Trend (%)</div>
+      <div class="metric-grid-3 mb-8">
+        <div style="text-align:center">
+          <div style="font-family:var(--font-mono);font-size:20px;color:var(--blue)" id="spo2-current">—</div>
+          <div style="font-size:10px;color:var(--text-muted)">CURRENT</div>
+        </div>
+        <div style="text-align:center">
+          <div style="font-family:var(--font-mono);font-size:20px;color:var(--text-muted)" id="spo2-avg">—</div>
+          <div style="font-size:10px;color:var(--text-muted)">AVG</div>
+        </div>
+        <div style="text-align:center">
+          <div style="font-family:var(--font-mono);font-size:20px;color:var(--red)" id="spo2-min">—</div>
+          <div style="font-size:10px;color:var(--text-muted)">MIN</div>
+        </div>
+      </div>
+      <div class="chart-wrap"><canvas id="chart-spo2"></canvas></div>
+    </div>
+
+    <div class="card warn">
+      <div class="card-title">🏔️ Altitude Profile (m)</div>
+      <div class="chart-wrap"><canvas id="chart-alt"></canvas></div>
+    </div>
+
+    <div class="card" style="margin-bottom:80px">
+      <div class="card-title">🌡️ Environment</div>
+      <div class="metric-grid">
+        <div class="metric-box">
+          <span class="metric-icon">🌡️</span>
+          <span class="metric-value amber" id="env-temp">—</span>
+          <span class="metric-unit">°C Temperature</span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-icon">💧</span>
+          <span class="metric-value blue" id="env-hum">—</span>
+          <span class="metric-unit">% Humidity</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======== SCREEN 3: SAFETY ======== -->
+  <section id="screen-safety" class="screen">
+    <div class="section-title">🛡️ SAFETY ANALYSIS</div>
+
+    <!-- Fall Detection -->
+    <div id="fall-alert-box" class="hidden fall-alert mb-8">
+      <span class="fa-icon">🆘</span>
+      <h2>FALL DETECTED!</h2>
+      <p>A sudden fall has been detected. Immediate attention required.</p>
+    </div>
+
+    <!-- Overall Safety Score -->
+    <div class="card">
+      <div class="card-title">Overall Safety Score</div>
+      <div style="display:flex;align-items:center;gap:16px">
+        <div style="position:relative;width:80px;height:80px;flex-shrink:0">
+          <svg viewBox="0 0 80 80" style="width:80px;height:80px;transform:rotate(-90deg)">
+            <circle cx="40" cy="40" r="34" fill="none" stroke="var(--border)" stroke-width="6"/>
+            <circle cx="40" cy="40" r="34" fill="none" stroke="var(--green)" stroke-width="6"
+              stroke-dasharray="213.6" id="safety-score-arc" stroke-dashoffset="0" stroke-linecap="round"/>
+          </svg>
+          <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center">
+            <span style="font-family:var(--font-mono);font-size:20px;color:var(--green)" id="safety-score">100</span>
+            <span style="font-size:9px;color:var(--text-muted)">/100</span>
+          </div>
+        </div>
+        <div>
+          <div style="font-family:var(--font-hud);font-size:14px;color:var(--green);margin-bottom:4px" id="safety-label">SAFE</div>
+          <div style="font-size:12px;color:var(--text-muted);line-height:1.5" id="safety-summary">All parameters within normal range. Continue trekking safely.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Risk Items -->
+    <div class="card">
+      <div class="card-title">⚠️ Risk Assessment</div>
+      <div id="risk-list">
+        <div class="risk-item">
+          <span class="risk-level NORMAL">NORMAL</span>
+          <div>
+            <div class="risk-desc">Awaiting data...</div>
+            <div class="risk-detail">Connect to ESP32 to begin risk analysis</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Reference Table -->
+    <div class="card info" style="margin-bottom:80px">
+      <div class="card-title">📋 Safe Trekking Thresholds</div>
+      <table style="width:100%;border-collapse:collapse;font-size:12px">
+        <tr style="border-bottom:1px solid var(--border)">
+          <td style="padding:8px 4px;color:var(--text-muted);font-weight:600">SpO₂</td>
+          <td style="font-family:var(--font-mono)"><span style="color:var(--green)">&gt;95%</span> Safe | <span style="color:var(--amber)">90–95%</span> Caution | <span style="color:var(--red)">&lt;90%</span> Danger</td>
+        </tr>
+        <tr style="border-bottom:1px solid var(--border)">
+          <td style="padding:8px 4px;color:var(--text-muted);font-weight:600">Heart Rate</td>
+          <td style="font-family:var(--font-mono)"><span style="color:var(--green)">60–100</span> Normal | <span style="color:var(--amber)">100–120</span> Elevated | <span style="color:var(--red)">&gt;120</span> High</td>
+        </tr>
+        <tr style="border-bottom:1px solid var(--border)">
+          <td style="padding:8px 4px;color:var(--text-muted);font-weight:600">Altitude</td>
+          <td style="font-family:var(--font-mono)"><span style="color:var(--green)">&lt;2500m</span> Safe | <span style="color:var(--amber)">2500–3500m</span> Moderate | <span style="color:var(--red)">&gt;3500m</span> High</td>
+        </tr>
+        <tr>
+          <td style="padding:8px 4px;color:var(--text-muted);font-weight:600">Temperature</td>
+          <td style="font-family:var(--font-mono)"><span style="color:var(--green)">10–30°C</span> Comfortable</td>
+        </tr>
+      </table>
+    </div>
+  </section>
+
+  <!-- ======== SCREEN 4: BMI ======== -->
+  <section id="screen-bmi" class="screen">
+    <div class="section-title">⚖️ BMI ANALYSIS</div>
+
+    <div class="card purple">
+      <div class="card-title">🧍 Personal Profile</div>
+      <div class="metric-grid">
+        <div class="input-group">
+          <label>Height (cm)</label>
+          <input type="number" id="bmi-height" placeholder="170" min="100" max="250" />
+        </div>
+        <div class="input-group">
+          <label>Weight (kg)</label>
+          <input type="number" id="bmi-weight" placeholder="70" min="20" max="300" />
+        </div>
+        <div class="input-group">
+          <label>Age</label>
+          <input type="number" id="bmi-age" placeholder="25" min="10" max="100" />
+        </div>
+        <div class="input-group">
+          <label>Gender</label>
+          <select id="bmi-gender">
+            <option value="">Select...</option>
+            <option value="male">Male</option>
+            <option value="female">Female</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn btn-primary btn-full" onclick="calculateBMI()">⚖️ CALCULATE BMI</button>
+    </div>
+
+    <!-- BMI Result -->
+    <div class="card" id="bmi-result-card" style="display:none">
+      <div class="card-title">📊 BMI Result</div>
+      <span class="bmi-result-value" id="bmi-val">—</span>
+      <div class="bmi-result-cat" id="bmi-cat">—</div>
+      <div class="bmi-advice" id="bmi-advice">—</div>
+
+      <!-- Gauge -->
+      <div class="bmi-meter">
+        <div class="bmi-needle" id="bmi-needle" style="left:0%"></div>
+      </div>
+      <div class="bmi-labels">
+        <span>Underweight<br>&lt;18.5</span>
+        <span style="text-align:center">Normal<br>18.5–24.9</span>
+        <span style="text-align:center">Overweight<br>25–29.9</span>
+        <span style="text-align:right">Obese<br>≥30</span>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- Rest schedule -->
+      <div class="card-title">⏰ REST SCHEDULE</div>
+      <div style="display:flex;align-items:center;gap:12px;background:var(--bg-mid);border-radius:var(--radius);padding:14px">
+        <div style="font-size:32px" id="rest-sched-icon">⏱️</div>
+        <div>
+          <div style="font-family:var(--font-hud);font-size:12px;color:var(--purple);letter-spacing:1px;margin-bottom:4px">REST INTERVAL</div>
+          <div style="font-family:var(--font-mono);font-size:22px;color:var(--text-primary)" id="rest-interval-text">—</div>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:2px" id="rest-reason-text">—</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- BMI reference -->
+    <div class="card info" style="margin-bottom:80px">
+      <div class="card-title">📖 BMI Reference + Trek Risk</div>
+      <div style="font-size:12px;color:var(--text-muted);line-height:1.8">
+        <div>🔵 <strong style="color:var(--blue)">Underweight &lt;18.5</strong> — Rest every <strong style="color:var(--purple)">15 min</strong>. Risk of fatigue &amp; cold sensitivity.</div>
+        <div>🟢 <strong style="color:var(--green)">Normal 18.5–24.9</strong> — Rest every <strong style="color:var(--purple)">25 min</strong>. Optimal for trekking.</div>
+        <div>🟡 <strong style="color:var(--amber)">Overweight 25–29.9</strong> — Rest every <strong style="color:var(--purple)">10 min</strong>. High cardiac load at altitude.</div>
+        <div>🔴 <strong style="color:var(--red)">Obese ≥30</strong> — Rest every <strong style="color:var(--purple)">15 min</strong>. Extreme caution above 3000m.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======== SCREEN 5: EMERGENCY ======== -->
+  <section id="screen-emergency" class="screen">
+    <div class="emergency-screen-inner">
+
+      <!-- Standby -->
+      <div class="emergency-standby visible" id="emg-standby" style="width:100%">
+        <span class="emg-standby-icon">🛡️</span>
+        <div class="emg-standby-title">EMERGENCY STANDBY</div>
+        <div class="emg-standby-sub">No emergency detected.<br>System is monitoring all parameters.<br><br>
+          <span style="color:var(--red)">In case of emergency, the device SOS button<br>or an auto-trigger will activate this screen.</span>
+        </div>
+        <div style="margin-top:24px;display:flex;flex-direction:column;gap:10px">
+          <button class="btn btn-danger btn-full" onclick="triggerManualEmergency()">🚨 TRIGGER MANUAL SOS</button>
+          <button class="btn btn-outline btn-full" onclick="showTab('settings')">👤 MANAGE EMERGENCY CONTACTS</button>
+        </div>
+      </div>
+
+      <!-- Active Emergency -->
+      <div class="emergency-active" id="emg-active" style="width:100%">
+        <div class="emg-header">
+          <span class="emg-icon">🆘</span>
+          <div class="emg-title">⚠ EMERGENCY DETECTED ⚠</div>
+          <div class="emg-sub" id="emg-time-display">--:-- --</div>
+        </div>
+
+        <div class="emg-vitals">
+          <div class="emg-vital">
+            <div class="emg-vital-val" id="emg-hr">—</div>
+            <div class="emg-vital-lbl">❤️ Heart Rate (BPM)</div>
+          </div>
+          <div class="emg-vital">
+            <div class="emg-vital-val" id="emg-spo2">—</div>
+            <div class="emg-vital-lbl">🫁 SpO₂ (%)</div>
+          </div>
+          <div class="emg-vital">
+            <div class="emg-vital-val" id="emg-alt">—</div>
+            <div class="emg-vital-lbl">🏔️ Altitude (m)</div>
+          </div>
+          <div class="emg-vital">
+            <div class="emg-vital-val" style="font-size:14px" id="emg-loc">—</div>
+            <div class="emg-vital-lbl">📍 Location</div>
+          </div>
+        </div>
+
+        <div class="emg-actions">
+          <a class="btn btn-danger btn-full" id="emg-call-btn" href="#">📞 CALL EMERGENCY CONTACT</a>
+          <button class="btn btn-amber btn-full" onclick="shareLocation()">📤 SHARE LOCATION</button>
+          <button class="btn btn-outline btn-full" onclick="openMaps()">🗺️ OPEN GOOGLE MAPS</button>
+          <button class="btn btn-outline btn-full" style="border-color:var(--green);color:var(--green)" onclick="clearEmergency()">✅ CLEAR EMERGENCY</button>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ======== SCREEN 6: MAP ======== -->
+  <section id="screen-map" class="screen">
+    <div class="section-title">🗺️ GPS LOCATION</div>
+    <div class="card info mb-8">
+      <div class="card-title">📍 Current Coordinates</div>
+      <div style="display:flex;gap:16px">
+        <div>
+          <div style="font-size:10px;color:var(--text-muted);font-weight:600;letter-spacing:1px">LATITUDE</div>
+          <div style="font-family:var(--font-mono);font-size:16px;color:var(--blue)" id="map-lat-display">—</div>
+        </div>
+        <div>
+          <div style="font-size:10px;color:var(--text-muted);font-weight:600;letter-spacing:1px">LONGITUDE</div>
+          <div style="font-family:var(--font-mono);font-size:16px;color:var(--blue)" id="map-lon-display">—</div>
+        </div>
+        <div>
+          <div style="font-size:10px;color:var(--text-muted);font-weight:600;letter-spacing:1px">ALTITUDE</div>
+          <div style="font-family:var(--font-mono);font-size:16px;color:var(--green)" id="map-alt-display">—</div>
+        </div>
+      </div>
+    </div>
+    <div id="map-container"></div>
+    <div style="margin-bottom:80px"></div>
+  </section>
+
+  <!-- ======== SCREEN 7: HISTORY ======== -->
+  <section id="screen-history" class="screen">
+    <div class="section-title">
+      📋 TREK HISTORY
+      <button class="btn btn-sm btn-outline" onclick="clearHistory()">🗑️ CLEAR</button>
+    </div>
+
+    <div id="history-list">
+      <div style="text-align:center;padding:40px 20px;color:var(--text-muted)">
+        <div style="font-size:48px;margin-bottom:12px">📊</div>
+        <div style="font-family:var(--font-hud);font-size:12px;letter-spacing:2px;margin-bottom:8px">NO SESSIONS YET</div>
+        <div style="font-size:12px">Sessions are automatically logged when connected to ESP32</div>
+      </div>
+    </div>
+
+    <div style="margin-bottom:80px"></div>
+  </section>
+
+  <!-- ======== SCREEN 8: SETTINGS ======== -->
+  <section id="screen-settings" class="screen">
+    <div class="section-title">⚙️ SETTINGS</div>
+
+    <!-- Emergency Contacts -->
+    <div class="card danger">
+      <div class="card-title">🚨 Emergency Contacts</div>
+      <div id="contacts-list" style="margin-bottom:12px">
+        <div style="text-align:center;padding:20px;color:var(--text-muted);font-size:12px">No contacts saved</div>
+      </div>
+      <button class="btn btn-outline btn-full btn-sm" onclick="openAddContact()">➕ ADD CONTACT</button>
+    </div>
+
+    <!-- Auto SMS -->
+    <div class="card warn">
+      <div class="card-title">📱 Auto Notifications</div>
+      <div class="toggle-row">
+        <div>
+          <div class="toggle-label">Auto-SMS on Emergency</div>
+          <div class="toggle-desc">Send SMS to contacts when emergency is detected</div>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="toggle-sms" onchange="saveSettings()" />
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div>
+          <div class="toggle-label">SpO₂ Drop Alerts</div>
+          <div class="toggle-desc">Notify when SpO₂ falls below 90%</div>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="toggle-spo2-alert" checked onchange="saveSettings()" />
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div>
+          <div class="toggle-label">Heart Rate Alerts</div>
+          <div class="toggle-desc">Notify when heart rate is abnormal</div>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="toggle-hr-alert" checked onchange="saveSettings()" />
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div>
+          <div class="toggle-label">Fall Detection Alerts</div>
+          <div class="toggle-desc">Immediate alert on fall detection</div>
+        </div>
+        <label class="toggle-switch">
+          <input type="checkbox" id="toggle-fall-alert" checked onchange="saveSettings()" />
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Demo / Test -->
+    <div class="card">
+      <div class="card-title">🧪 Demo & Testing</div>
+      <p style="font-size:12px;color:var(--text-muted);margin-bottom:12px">Simulate ESP32 data for testing without hardware</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-primary btn-sm" onclick="startDemo()">▶ START DEMO</button>
+        <button class="btn btn-outline btn-sm" onclick="stopDemo()">⏹ STOP</button>
+        <button class="btn btn-outline btn-sm" onclick="simFall()">🫸 SIM FALL</button>
+        <button class="btn btn-danger btn-sm" onclick="simEmergency()">🚨 SIM SOS</button>
+      </div>
+    </div>
+
+    <!-- About -->
+    <div class="card info" style="margin-bottom:80px">
+      <div class="card-title">ℹ️ About TrekSafe</div>
+      <div style="font-size:12px;color:var(--text-muted);line-height:1.8">
+        <div><strong style="color:var(--blue)">Version</strong> 1.0.0</div>
+        <div><strong style="color:var(--blue)">Device</strong> ESP32 + BME280 + MAX30102 + MPU6050 + GPS NEO-6M</div>
+        <div><strong style="color:var(--blue)">Protocol</strong> Bluetooth BLE (Nordic UART Service)</div>
+        <div><strong style="color:var(--blue)">Format</strong> lat,lon,alt,temp,hum,hr,spo2,fall,sos</div>
+        <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
+          ⚠️ This device is intended as an academic IoT project aid. Always carry proper emergency equipment when trekking.
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<!-- ================================================================
+     BOTTOM NAV
+     ================================================================ -->
+<nav id="bottom-nav">
+  <button class="nav-item active" onclick="showTab('dashboard')" id="nav-dashboard">
+    <span class="nav-icon">🏔️</span>
+    <span class="nav-label">Dashboard</span>
+  </button>
+  <button class="nav-item" onclick="showTab('health')" id="nav-health">
+    <span class="nav-icon">❤️</span>
+    <span class="nav-label">Health</span>
+  </button>
+  <button class="nav-item" onclick="showTab('safety')" id="nav-safety">
+    <span class="nav-icon">🛡️</span>
+    <span class="nav-label">Safety</span>
+  </button>
+  <button class="nav-item" onclick="showTab('bmi')" id="nav-bmi">
+    <span class="nav-icon">⚖️</span>
+    <span class="nav-label">BMI</span>
+  </button>
+  <button class="nav-item emergency-nav" onclick="showTab('emergency')" id="nav-emergency">
+    <span class="nav-icon">🚨</span>
+    <span class="nav-label">SOS</span>
+  </button>
+  <button class="nav-item" onclick="showTab('map')" id="nav-map">
+    <span class="nav-icon">🗺️</span>
+    <span class="nav-label">Map</span>
+  </button>
+  <button class="nav-item" onclick="showTab('history')" id="nav-history">
+    <span class="nav-icon">📋</span>
+    <span class="nav-label">History</span>
+  </button>
+  <button class="nav-item" onclick="showTab('settings')" id="nav-settings">
+    <span class="nav-icon">⚙️</span>
+    <span class="nav-label">Settings</span>
+  </button>
+</nav>
+
+<!-- ================================================================
+     MODALS
+     ================================================================ -->
+<!-- Rest Reminder Modal -->
+<div class="modal-overlay" id="modal-rest">
+  <div class="modal-box rest-modal">
+    <span class="rest-emoji" id="rest-modal-emoji">😮‍💨</span>
+    <h2>TIME TO REST!</h2>
+    <p id="rest-modal-msg">Your BMI category recommends a rest break now. Stop, breathe deeply, hydrate, and enjoy the view!</p>
+    <div style="margin-top:20px">
+      <button class="btn btn-primary btn-full" onclick="dismissRestModal()">✅ RESTING NOW</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add Contact Modal -->
+<div class="modal-overlay" id="modal-contact">
+  <div class="modal-box">
+    <div class="modal-title">➕ ADD EMERGENCY CONTACT</div>
+    <div class="input-group">
+      <label>Contact Name</label>
+      <input type="text" id="contact-name-input" placeholder="e.g. Rescue Base" />
+    </div>
+    <div class="input-group">
+      <label>Phone Number</label>
+      <input type="tel" id="contact-phone-input" placeholder="+91-XXXXX-XXXXX" />
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="closeModal('modal-contact')">CANCEL</button>
+      <button class="btn btn-primary" onclick="saveContact()">SAVE</button>
+    </div>
+  </div>
+</div>
+
+<!-- PWA Install Banner -->
+<div id="install-banner">
+  <div class="install-text">
+    <strong>INSTALL TREKSAFE</strong><br>
+    Add to your home screen for offline access
+  </div>
+  <button class="btn btn-primary btn-sm" onclick="installApp()">INSTALL</button>
+  <button class="btn btn-outline btn-sm" onclick="dismissInstall()">✕</button>
+</div>
+
+<!-- ================================================================
+     JAVASCRIPT — Complete App Logic
+     ================================================================ -->
+<script>
+/* ================================================================
+   CONSTANTS & CONFIGURATION
+   ================================================================ */
+
+// Nordic UART BLE Service UUIDs (common for ESP32 BLE UART)
+const UART_SERVICE_UUID  = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+const UART_TX_UUID       = '6e400003-b5a3-f393-e0a9-e50e24dcca9e'; // Notify (ESP32 → App)
+
+// ================================================================
+// APPLICATION STATE
+// ================================================================
+const state = {
+  // Connection
+  btDevice:       null,
+  btCharacteristic: null,
+  isConnected:    false,
+  demoInterval:   null,
+
+  // Current sensor readings
+  data: {
+    latitude:     0,
+    longitude:    0,
+    altitude:     0,
+    temperature:  0,
+    humidity:     0,
+    heartRate:    0,
+    spo2:         0,
+    fallDetected: 0,
+    emergency:    0
+  },
+
+  // User profile (persisted in localStorage)
+  profile: {
+    height: 0,   // cm
+    weight: 0,   // kg
+    age:    0,
+    gender: ''
+  },
+
+  // Derived
+  bmi:         0,
+  bmiCategory: '',     // 'underweight' | 'normal' | 'overweight' | 'obese'
+  riskLevel:   'SAFE', // 'SAFE' | 'WARN' | 'HIGH'
+
+  // History arrays (last 50 points for charts)
+  hrHistory:   [],
+  spo2History: [],
+  altHistory:  [],
+  labels:      [],
+
+  // Session
+  sessionStart:  null,
+  sessionTimer:  null,
+  sessionActive: false,
+
+  // Rest timer
+  restSeconds:  0,
+  restTotal:    0,
+  restInterval: null,
+
+  // Emergency
+  emergencyActive: false,
+  emergencyTime:   null,
+
+  // Notifications
+  notifGranted: false,
+
+  // Map
+  map:          null,
+  mapMarker:    null,
+  mapInitialized: false,
+  routePoints:  [],
+  routePolyline: null,
+
+  // Trek history sessions
+  sessions: [],
+
+  // Emergency contacts
+  contacts: [],
+
+  // Settings
+  settings: {
+    autoSMS:     false,
+    spo2Alert:   true,
+    hrAlert:     true,
+    fallAlert:   true
+  },
+
+  // PWA install
+  deferredPrompt: null
+};
+
+// ================================================================
+// INITIALIZATION
+// ================================================================
+document.addEventListener('DOMContentLoaded', () => {
+  loadFromStorage();
+  initCharts();
+  renderContacts();
+  renderHistory();
+  requestNotificationPermission();
+  initServiceWorker();
+  initPWAInstall();
+  updateSessionClock();
+
+  // If profile exists, pre-fill BMI form
+  if (state.profile.height) {
+    document.getElementById('bmi-height').value = state.profile.height;
+    document.getElementById('bmi-weight').value = state.profile.weight;
+    document.getElementById('bmi-age').value    = state.profile.age;
+    document.getElementById('bmi-gender').value = state.profile.gender;
+    calculateBMI(true); // silent recalculate
+  }
+
+  console.log('[TrekSafe] App initialized');
+});
+
+/* ── Load from localStorage ── */
+function loadFromStorage() {
+  try {
+    const profile  = localStorage.getItem('treksafe_profile');
+    const sessions = localStorage.getItem('treksafe_sessions');
+    const contacts = localStorage.getItem('treksafe_contacts');
+    const settings = localStorage.getItem('treksafe_settings');
+
+    if (profile)  state.profile  = JSON.parse(profile);
+    if (sessions) state.sessions = JSON.parse(sessions);
+    if (contacts) state.contacts = JSON.parse(contacts);
+    if (settings) {
+      const s = JSON.parse(settings);
+      state.settings = { ...state.settings, ...s };
+      document.getElementById('toggle-sms').checked        = state.settings.autoSMS;
+      document.getElementById('toggle-spo2-alert').checked = state.settings.spo2Alert;
+      document.getElementById('toggle-hr-alert').checked   = state.settings.hrAlert;
+      document.getElementById('toggle-fall-alert').checked = state.settings.fallAlert;
+    }
+  } catch(e) { console.warn('[TrekSafe] Storage load error:', e); }
+}
+
+function saveToStorage() {
+  localStorage.setItem('treksafe_profile',  JSON.stringify(state.profile));
+  localStorage.setItem('treksafe_sessions', JSON.stringify(state.sessions));
+  localStorage.setItem('treksafe_contacts', JSON.stringify(state.contacts));
+  localStorage.setItem('treksafe_settings', JSON.stringify(state.settings));
+}
+
+/* ── Service Worker ── */
+function initServiceWorker() {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js')
+      .then(reg => console.log('[SW] Registered:', reg.scope))
+      .catch(err => console.warn('[SW] Registration failed:', err));
+  }
+}
+
+/* ── Notifications ── */
+async function requestNotificationPermission() {
+  if (!('Notification' in window)) return;
+  if (Notification.permission === 'granted') {
+    state.notifGranted = true;
+  } else if (Notification.permission !== 'denied') {
+    const perm = await Notification.requestPermission();
+    state.notifGranted = perm === 'granted';
+  }
+}
+
+function sendNotification(title, body, urgent = false) {
+  if (state.notifGranted) {
+    new Notification(title, {
+      body,
+      icon: './icon-192.png',
+      badge: './icon-192.png',
+      vibrate: urgent ? [300, 100, 300, 100, 300] : [200]
+    });
+  }
+  // Also show toast
+  showToast(body, urgent ? 'danger' : 'warn');
+}
+
+/* ── PWA Install ── */
+function initPWAInstall() {
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    state.deferredPrompt = e;
+    document.getElementById('install-banner').classList.add('show');
+  });
+}
+
+async function installApp() {
+  if (!state.deferredPrompt) return;
+  state.deferredPrompt.prompt();
+  const { outcome } = await state.deferredPrompt.userChoice;
+  if (outcome === 'accepted') {
+    document.getElementById('install-banner').classList.remove('show');
+  }
+  state.deferredPrompt = null;
+}
+
+function dismissInstall() {
+  document.getElementById('install-banner').classList.remove('show');
+}
+
+// ================================================================
+// BLUETOOTH LOGIC
+// ================================================================
+
+/**
+ * Connect to ESP32 via Web Bluetooth BLE
+ * The ESP32 must advertise with name "TREKKER_MONITOR"
+ * and expose Nordic UART Service (6e400001-...) with TX characteristic (6e400003-...)
+ */
+async function connectBluetooth() {
+  if (state.isConnected) {
+    disconnectBluetooth();
+    return;
+  }
+
+  if (!navigator.bluetooth) {
+    showToast('Web Bluetooth not supported. Use Chrome on Android/Desktop.', 'danger');
+    return;
+  }
+
+  const btn = document.getElementById('bt-btn');
+  const lbl = document.getElementById('bt-label');
+  lbl.textContent = 'SCANNING…';
+
+  try {
+    // Request a BLE device with the name "TREKKER_MONITOR"
+    state.btDevice = await navigator.bluetooth.requestDevice({
+      filters: [{ name: 'TREKKER_MONITOR' }],
+      optionalServices: [UART_SERVICE_UUID]
+    });
+
+    state.btDevice.addEventListener('gattserverdisconnected', onDisconnected);
+
+    lbl.textContent = 'CONNECTING…';
+
+    // Connect to GATT server on ESP32
+    const server  = await state.btDevice.gatt.connect();
+    // Get the UART primary service
+    const service = await server.getPrimaryService(UART_SERVICE_UUID);
+    // Get TX characteristic (notifications from ESP32)
+    const txChar  = await service.getCharacteristic(UART_TX_UUID);
+
+    state.btCharacteristic = txChar;
+
+    // Subscribe to notifications (ESP32 sends data packets)
+    await txChar.startNotifications();
+    txChar.addEventListener('characteristicvaluechanged', handleBluetoothData);
+
+    onConnected();
+  } catch (err) {
+    console.error('[BT] Error:', err);
+    lbl.textContent = 'CONNECT';
+    if (err.name !== 'NotFoundError') {
+      showToast('BT Error: ' + err.message, 'danger');
+    }
+  }
+}
+
+/* ── Connected state ── */
+function onConnected() {
+  state.isConnected = true;
+  const btn = document.getElementById('bt-btn');
+  const lbl = document.getElementById('bt-label');
+  btn.classList.add('connected');
+  lbl.textContent = 'CONNECTED';
+  document.getElementById('live-tag').textContent  = 'LIVE';
+  document.getElementById('live-tag').classList.add('live');
+  document.getElementById('dash-status').textContent = 'ACTIVE';
+
+  startSession();
+  showToast('Connected to TREKKER_MONITOR ✅', 'info');
+}
+
+/* ── Disconnected handler ── */
+function onDisconnected() {
+  state.isConnected = false;
+  const btn = document.getElementById('bt-btn');
+  btn.classList.remove('connected');
+  document.getElementById('bt-label').textContent = 'CONNECT';
+  document.getElementById('live-tag').textContent = 'OFFLINE';
+  document.getElementById('live-tag').classList.remove('live');
+  document.getElementById('dash-status').textContent = 'STANDBY';
+
+  endSession();
+  showToast('Disconnected from device', 'warn');
+}
+
+function disconnectBluetooth() {
+  if (state.btDevice && state.btDevice.gatt.connected) {
+    state.btDevice.gatt.disconnect();
+  }
+  onDisconnected();
+}
+
+/* ── Parse incoming BLE data from ESP32 ── */
+function handleBluetoothData(event) {
+  const decoder = new TextDecoder('utf-8');
+  const raw = decoder.decode(event.target.value).trim();
+  // Data format: lat,lon,alt,temp,hum,hr,spo2,fall,emergency
+  parseAndUpdate(raw);
+}
+
+// ================================================================
+// DATA PARSING & UPDATING
+// ================================================================
+
+/**
+ * Parse comma-separated ESP32 data string and update all UI
+ * Format: "latitude,longitude,altitude,temperature,humidity,heartRate,spo2,fallDetected,emergency"
+ * Example: "17.385012,78.486671,1820,22.5,64.5,78,97,0,0"
+ */
+function parseAndUpdate(rawString) {
+  const parts = rawString.split(',');
+  if (parts.length < 9) {
+    console.warn('[Data] Invalid packet:', rawString);
+    return;
+  }
+
+  // Parse all fields
+  state.data.latitude     = parseFloat(parts[0]) || 0;
+  state.data.longitude    = parseFloat(parts[1]) || 0;
+  state.data.altitude     = parseFloat(parts[2]) || 0;
+  state.data.temperature  = parseFloat(parts[3]) || 0;
+  state.data.humidity     = parseFloat(parts[4]) || 0;
+  state.data.heartRate    = parseInt(parts[5])   || 0;
+  state.data.spo2         = parseInt(parts[6])   || 0;
+  state.data.fallDetected = parseInt(parts[7])   || 0;
+  state.data.emergency    = parseInt(parts[8])   || 0;
+
+  // Update all UI components
+  updateDashboard();
+  updateHealthScreen();
+  updateSafetyScreen();
+  updateMapLocation();
+  updateCharts();
+  checkAlerts();
+
+  // Handle emergency trigger from SOS button
+  if (state.data.emergency === 1 && !state.emergencyActive) {
+    triggerEmergency('ESP32 SOS Button Pressed');
+  }
+
+  // Handle fall detection
+  if (state.data.fallDetected === 1) {
+    handleFallDetected();
+  }
+}
+
+// ================================================================
+// UI UPDATE FUNCTIONS
+// ================================================================
+
+/* ── Dashboard screen ── */
+function updateDashboard() {
+  const d = state.data;
+
+  // Hero card
+  document.getElementById('dash-alt').textContent = d.altitude.toFixed(0);
+  document.getElementById('dash-lat').textContent = d.latitude.toFixed(6);
+  document.getElementById('dash-lon').textContent = d.longitude.toFixed(6);
+
+  // Vital metrics
+  setMetric('mv-hr',   d.heartRate, 'pf-hr',   d.heartRate / 200 * 100,
+    d.heartRate > 120 ? 'red' : d.heartRate > 100 ? 'amber' : null,
+    d.heartRate > 120 ? 'alert-box' : d.heartRate > 100 ? 'warn-box' : null);
+
+  setMetric('mv-spo2', d.spo2, 'pf-spo2', d.spo2,
+    d.spo2 < 90 ? 'red' : d.spo2 < 95 ? 'amber' : 'blue',
+    d.spo2 < 90 ? 'alert-box' : null);
+
+  setMetric('mv-alt', d.altitude.toFixed(0), 'pf-alt', Math.min(d.altitude / 6000 * 100, 100), 'blue');
+  setMetric('mv-temp', d.temperature.toFixed(1), 'pf-temp', (d.temperature + 20) / 60 * 100, 'amber');
+  setMetric('mv-hum',  d.humidity.toFixed(0),   'pf-hum',  d.humidity, 'blue');
+
+  // Fall detection
+  const fallEl = document.getElementById('mv-fall');
+  const fallBox = document.getElementById('mb-fall');
+  if (d.fallDetected) {
+    fallEl.textContent = 'FALL!';
+    fallEl.className = 'metric-value red';
+    fallBox.classList.add('alert-box');
+  } else {
+    fallEl.textContent = 'OK';
+    fallEl.className = 'metric-value';
+    fallBox.classList.remove('alert-box');
+  }
+
+  // Risk banner
+  updateRiskBanner();
+}
+
+function setMetric(valId, value, fillId, pct, colorClass, boxClass) {
+  document.getElementById(valId).textContent = value;
+  if (colorClass) {
+    document.getElementById(valId).className = 'metric-value ' + colorClass;
+  }
+  if (fillId) {
+    document.getElementById(fillId).style.width = Math.min(pct, 100) + '%';
+    if (colorClass && colorClass !== 'blue') {
+      document.getElementById(fillId).className = 'progress-fill ' + (colorClass || '');
+    }
+  }
+  const boxEl = valId.replace('mv-', 'mb-');
+  const box = document.getElementById(boxEl);
+  if (box) {
+    box.classList.remove('alert-box', 'warn-box');
+    if (boxClass) box.classList.add(boxClass);
+  }
+}
+
+/* ── Health screen ── */
+function updateHealthScreen() {
+  const d = state.data;
+  document.getElementById('hr-current').textContent  = d.heartRate || '—';
+  document.getElementById('spo2-current').textContent = d.spo2 || '—';
+  document.getElementById('env-temp').textContent = d.temperature.toFixed(1);
+  document.getElementById('env-hum').textContent  = d.humidity.toFixed(0);
+
+  // Update stats from history
+  if (state.hrHistory.length > 0) {
+    const hrVals = state.hrHistory.filter(v => v > 0);
+    document.getElementById('hr-avg').textContent = hrVals.length ? Math.round(hrVals.reduce((a,b) => a+b) / hrVals.length) : '—';
+    document.getElementById('hr-max').textContent = hrVals.length ? Math.max(...hrVals) : '—';
+
+    const s2Vals = state.spo2History.filter(v => v > 0);
+    document.getElementById('spo2-avg').textContent = s2Vals.length ? Math.round(s2Vals.reduce((a,b) => a+b) / s2Vals.length) : '—';
+    document.getElementById('spo2-min').textContent = s2Vals.length ? Math.min(...s2Vals) : '—';
+  }
+}
+
+/* ── Safety screen ── */
+function updateSafetyScreen() {
+  const risks = analyzeRisk();
+  renderRiskList(risks);
+  updateSafetyScore(risks);
+
+  // Fall alert box
+  if (state.data.fallDetected) {
+    document.getElementById('fall-alert-box').classList.remove('hidden');
+  } else {
+    document.getElementById('fall-alert-box').classList.add('hidden');
+  }
+}
+
+/* ── Map update ── */
+function updateMapLocation() {
+  const lat = state.data.latitude;
+  const lon = state.data.longitude;
+  if (!lat || !lon) return;
+
+  // Update coord displays
+  document.getElementById('map-lat-display').textContent = lat.toFixed(6);
+  document.getElementById('map-lon-display').textContent = lon.toFixed(6);
+  document.getElementById('map-alt-display').textContent = state.data.altitude.toFixed(0) + ' m';
+
+  if (!state.mapInitialized) initMap();
+
+  if (state.map) {
+    // Move/create marker
+    if (state.mapMarker) {
+      state.mapMarker.setLatLng([lat, lon]);
+    } else {
+      const trekIcon = L.divIcon({
+        html: `<div style="width:36px;height:36px;border-radius:50%;background:rgba(0,230,118,0.2);border:3px solid #00e676;display:flex;align-items:center;justify-content:center;font-size:18px">🏃</div>`,
+        className: '',
+        iconSize:   [36, 36],
+        iconAnchor: [18, 18]
+      });
+      state.mapMarker = L.marker([lat, lon], { icon: trekIcon })
+        .addTo(state.map)
+        .bindPopup(`<b>Trekker Position</b><br>Alt: ${state.data.altitude}m<br>HR: ${state.data.heartRate} BPM`);
+    }
+
+    // Update route polyline
+    state.routePoints.push([lat, lon]);
+    if (state.routePoints.length > 200) state.routePoints.shift();
+
+    if (state.routePolyline) {
+      state.routePolyline.setLatLngs(state.routePoints);
+    } else {
+      state.routePolyline = L.polyline(state.routePoints, {
+        color: '#00e676', weight: 3, opacity: 0.7
+      }).addTo(state.map);
+    }
+
+    state.map.setView([lat, lon], state.map.getZoom());
+  }
+}
+
+// ================================================================
+// RISK ANALYSIS ENGINE
+// ================================================================
+
+/**
+ * Analyze current sensor data + BMI to determine risk levels
+ * Returns array of risk objects: { level, title, detail }
+ */
+function analyzeRisk() {
+  const d   = state.data;
+  const bmi = state.bmi;
+  const risks = [];
+
+  // ── SpO₂ analysis ──
+  if (d.spo2 > 0) {
+    if (d.spo2 < 90) {
+      risks.push({ level: 'HIGH', title: '🫁 Critical SpO₂', detail: `${d.spo2}% — Severely low oxygen. Immediate descent required.` });
+    } else if (d.spo2 < 95) {
+      risks.push({ level: 'WARN', title: '🫁 Low SpO₂', detail: `${d.spo2}% — Oxygen slightly below normal. Monitor closely.` });
+    } else {
+      risks.push({ level: 'LOW', title: '🫁 SpO₂ Normal', detail: `${d.spo2}% — Oxygen saturation is healthy.` });
+    }
+  }
+
+  // ── Heart Rate analysis ──
+  if (d.heartRate > 0) {
+    if (d.heartRate > 120) {
+      risks.push({ level: 'HIGH', title: '💓 Cardiovascular Warning', detail: `${d.heartRate} BPM — Dangerously elevated. Rest immediately.` });
+    } else if (d.heartRate > 100) {
+      risks.push({ level: 'WARN', title: '💓 Elevated Heart Rate', detail: `${d.heartRate} BPM — Above resting norm. Slow down pace.` });
+    } else if (d.heartRate < 50) {
+      risks.push({ level: 'WARN', title: '💓 Low Heart Rate', detail: `${d.heartRate} BPM — Bradycardia detected. Monitor carefully.` });
+    } else {
+      risks.push({ level: 'LOW', title: '💓 Heart Rate Normal', detail: `${d.heartRate} BPM — Within safe range.` });
+    }
+  }
+
+  // ── Altitude + BMI combined risk ──
+  if (d.altitude > 0) {
+    if (d.altitude > 3500 && bmi > 27) {
+      risks.push({ level: 'HIGH', title: '🏔️ High Altitude Risk', detail: `${d.altitude.toFixed(0)}m + BMI ${bmi.toFixed(1)} — Extreme exertion risk. Descend or rest immediately.` });
+    } else if (d.altitude > 3500) {
+      risks.push({ level: 'WARN', title: '🏔️ High Altitude', detail: `${d.altitude.toFixed(0)}m — Watch for AMS symptoms: headache, nausea, dizziness.` });
+    } else if (d.altitude > 2500) {
+      risks.push({ level: 'WARN', title: '🏔️ Moderate Altitude', detail: `${d.altitude.toFixed(0)}m — Acclimatize properly. Hydrate frequently.` });
+    } else {
+      risks.push({ level: 'LOW', title: '🏔️ Safe Altitude', detail: `${d.altitude.toFixed(0)}m — Within comfortable trekking range.` });
+    }
+  }
+
+  // ── Temperature risk ──
+  if (d.temperature !== 0) {
+    if (d.temperature < 0) {
+      risks.push({ level: 'HIGH', title: '🌡️ Hypothermia Risk', detail: `${d.temperature}°C — Sub-zero. Ensure adequate insulation.` });
+    } else if (d.temperature > 38) {
+      risks.push({ level: 'WARN', title: '🌡️ Heat Risk', detail: `${d.temperature}°C — High temperature. Risk of heat exhaustion.` });
+    }
+  }
+
+  // ── Fall detection ──
+  if (d.fallDetected) {
+    risks.push({ level: 'HIGH', title: '🫸 Fall Detected!', detail: 'Sudden fall recorded by accelerometer. Check trekker condition.' });
+  }
+
+  // ── BMI-based risk ──
+  if (bmi > 0 && d.altitude > 2000) {
+    if (bmi >= 30) {
+      risks.push({ level: 'WARN', title: '⚖️ Obesity + Altitude', detail: `BMI ${bmi.toFixed(1)} at ${d.altitude.toFixed(0)}m — High cardiac load. Frequent rests critical.` });
+    } else if (bmi < 18.5) {
+      risks.push({ level: 'WARN', title: '⚖️ Low Body Mass + Altitude', detail: `BMI ${bmi.toFixed(1)} — Underweight individuals are more susceptible to cold and fatigue.` });
+    }
+  }
+
+  // Determine overall risk level
+  if (risks.some(r => r.level === 'HIGH')) {
+    state.riskLevel = 'HIGH';
+  } else if (risks.some(r => r.level === 'WARN')) {
+    state.riskLevel = 'WARN';
+  } else {
+    state.riskLevel = 'SAFE';
+  }
+
+  return risks;
+}
+
+function renderRiskList(risks) {
+  const list = document.getElementById('risk-list');
+  if (!risks.length) {
+    list.innerHTML = '<div class="risk-item"><span class="risk-level NORMAL">NORMAL</span><div><div class="risk-desc">Awaiting data...</div><div class="risk-detail">Connect to ESP32 to begin analysis</div></div></div>';
+    return;
+  }
+  list.innerHTML = risks.map(r => `
+    <div class="risk-item">
+      <span class="risk-level ${r.level}">${r.level}</span>
+      <div>
+        <div class="risk-desc">${r.title}</div>
+        <div class="risk-detail">${r.detail}</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function updateSafetyScore(risks) {
+  let score = 100;
+  risks.forEach(r => {
+    if (r.level === 'HIGH') score -= 30;
+    else if (r.level === 'WARN') score -= 15;
+  });
+  score = Math.max(0, score);
+
+  const arc = document.getElementById('safety-score-arc');
+  const circumference = 213.6;
+  arc.style.strokeDashoffset = circumference - (score / 100) * circumference;
+  arc.style.stroke = score > 70 ? 'var(--green)' : score > 40 ? 'var(--amber)' : 'var(--red)';
+  document.getElementById('safety-score').textContent = score;
+  document.getElementById('safety-score').style.color = arc.style.stroke;
+
+  let label, summary;
+  if (score > 70) {
+    label = 'SAFE'; summary = 'All parameters within acceptable range. Continue trekking safely.';
+  } else if (score > 40) {
+    label = 'CAUTION'; summary = 'Multiple risk factors detected. Reduce pace and monitor closely.';
+  } else {
+    label = 'DANGER'; summary = 'Critical risk factors detected! Consider immediate descent or rest.';
+  }
+  document.getElementById('safety-label').textContent = label;
+  document.getElementById('safety-label').style.color = arc.style.stroke;
+  document.getElementById('safety-summary').textContent = summary;
+}
+
+function updateRiskBanner() {
+  const banner = document.getElementById('risk-banner');
+  const msg    = document.getElementById('risk-banner-msg');
+  const sub    = document.getElementById('risk-banner-sub');
+
+  banner.className = 'risk-banner ';
+  if (state.riskLevel === 'HIGH') {
+    banner.classList.add('danger');
+    document.getElementById('risk-banner').querySelector('.risk-icon').textContent = '🆘';
+    msg.textContent = 'HIGH RISK DETECTED';
+    sub.textContent = 'Check Safety tab for details';
+  } else if (state.riskLevel === 'WARN') {
+    banner.classList.add('warn');
+    document.getElementById('risk-banner').querySelector('.risk-icon').textContent = '⚠️';
+    msg.textContent = 'Caution: Elevated risk factors';
+    sub.textContent = 'Monitor conditions closely';
+  } else {
+    banner.classList.add('safe');
+    document.getElementById('risk-banner').querySelector('.risk-icon').textContent = '✅';
+    msg.textContent = 'All systems nominal';
+    sub.textContent = `HR:${state.data.heartRate}bpm · SpO₂:${state.data.spo2}% · Alt:${state.data.altitude.toFixed(0)}m`;
+  }
+}
+
+// ================================================================
+// ALERT SYSTEM
+// ================================================================
+const alertCooldowns = {}; // prevent alert spam
+
+function checkAlerts() {
+  const d = state.data;
+  const now = Date.now();
+
+  // SpO₂ critical
+  if (state.settings.spo2Alert && d.spo2 < 90 && d.spo2 > 0) {
+    if (!alertCooldowns.spo2 || now - alertCooldowns.spo2 > 30000) {
+      alertCooldowns.spo2 = now;
+      sendNotification('⚠️ Critical SpO₂ Alert', `SpO₂ dropped to ${d.spo2}%. Descend immediately!`, true);
+    }
+  }
+
+  // High heart rate
+  if (state.settings.hrAlert && d.heartRate > 120) {
+    if (!alertCooldowns.hr || now - alertCooldowns.hr > 30000) {
+      alertCooldowns.hr = now;
+      sendNotification('💓 Heart Rate Warning', `Heart rate ${d.heartRate} BPM — Rest immediately.`, true);
+    }
+  }
+
+  // Fall detected
+  if (state.settings.fallAlert && d.fallDetected) {
+    if (!alertCooldowns.fall || now - alertCooldowns.fall > 10000) {
+      alertCooldowns.fall = now;
+      sendNotification('🫸 Fall Detected!', 'A sudden fall has been detected. Check trekker immediately.', true);
+      showTab('safety');
+    }
+  }
+
+  // Emergency auto-trigger from sensor
+  if (d.emergency && !state.emergencyActive) {
+    triggerEmergency('SOS Button Pressed on Device');
+  }
+}
+
+function handleFallDetected() {
+  document.getElementById('fall-alert-box').classList.remove('hidden');
+  // Add badge to safety nav
+  const safetyNav = document.getElementById('nav-safety');
+  if (!safetyNav.querySelector('.nav-badge')) {
+    const badge = document.createElement('span');
+    badge.className = 'nav-badge';
+    safetyNav.appendChild(badge);
+  }
+}
+
+// ================================================================
+// EMERGENCY SYSTEM
+// ================================================================
+
+function triggerEmergency(reason = 'Emergency triggered') {
+  state.emergencyActive = true;
+  state.emergencyTime   = new Date();
+
+  // Update emergency screen
+  const d = state.data;
+  document.getElementById('emg-hr').textContent  = d.heartRate || '—';
+  document.getElementById('emg-spo2').textContent = d.spo2 || '—';
+  document.getElementById('emg-alt').textContent  = d.altitude.toFixed(0) + 'm';
+  document.getElementById('emg-loc').textContent  = `${d.latitude.toFixed(4)}, ${d.longitude.toFixed(4)}`;
+  document.getElementById('emg-time-display').textContent = state.emergencyTime.toLocaleString();
+
+  // Show active emergency, hide standby
+  document.getElementById('emg-standby').classList.remove('visible');
+  document.getElementById('emg-active').classList.add('visible');
+
+  // Call button (first contact)
+  if (state.contacts.length > 0) {
+    document.getElementById('emg-call-btn').href = 'tel:' + state.contacts[0].phone;
+    document.getElementById('emg-call-btn').textContent = `📞 CALL ${state.contacts[0].name.toUpperCase()}`;
+  }
+
+  // Add badge to emergency nav
+  const emgNav = document.getElementById('nav-emergency');
+  if (!emgNav.querySelector('.nav-badge')) {
+    const badge = document.createElement('span');
+    badge.className = 'nav-badge';
+    emgNav.appendChild(badge);
+  }
+
+  // Switch to emergency tab
+  showTab('emergency');
+
+  // Notification
+  sendNotification('🆘 EMERGENCY DETECTED', reason + ` Location: ${d.latitude.toFixed(4)}, ${d.longitude.toFixed(4)}`, true);
+
+  // Auto-SMS (open SMS app with pre-filled message)
+  if (state.settings.autoSMS && state.contacts.length > 0) {
+    const msg = encodeURIComponent(
+      `🆘 TREKKING EMERGENCY!\nTrekker needs help!\nLocation: ${d.latitude.toFixed(6)}, ${d.longitude.toFixed(6)}\nAlt: ${d.altitude.toFixed(0)}m | HR: ${d.heartRate}bpm | SpO2: ${d.spo2}%\nTime: ${state.emergencyTime.toLocaleString()}\nMaps: https://maps.google.com/?q=${d.latitude},${d.longitude}`
+    );
+    window.open(`sms:${state.contacts[0].phone}?body=${msg}`, '_blank');
+  }
+
+  // Log to session
+  logEmergencyEvent(reason);
+}
+
+function triggerManualEmergency() {
+  triggerEmergency('Manual SOS triggered from app');
+}
+
+function clearEmergency() {
+  state.emergencyActive = false;
+  document.getElementById('emg-active').classList.remove('visible');
+  document.getElementById('emg-standby').classList.add('visible');
+
+  // Remove badge
+  const badge = document.getElementById('nav-emergency').querySelector('.nav-badge');
+  if (badge) badge.remove();
+}
+
+function shareLocation() {
+  const d = state.data;
+  const lat = d.latitude || 0;
+  const lon = d.longitude || 0;
+  const url = `https://maps.google.com/?q=${lat},${lon}`;
+  const msg = `🆘 EMERGENCY!\nTrekker at: ${lat.toFixed(6)}, ${lon.toFixed(6)}\nAlt: ${d.altitude}m\nMaps: ${url}`;
+
+  if (navigator.share) {
+    navigator.share({ title: 'TrekSafe Emergency', text: msg, url });
+  } else {
+    // Fallback: copy to clipboard
+    navigator.clipboard.writeText(msg).then(() => showToast('Location copied to clipboard!', 'info'));
+  }
+}
+
+function openMaps() {
+  const lat = state.data.latitude || 0;
+  const lon = state.data.longitude || 0;
+  window.open(`https://maps.google.com/?q=${lat},${lon}`, '_blank');
+}
+
+function simEmergency() { simFall(); triggerManualEmergency(); }
+
+// ================================================================
+// BMI CALCULATOR
+// ================================================================
+
+/**
+ * BMI = weight(kg) / (height(m))²
+ * Calculate and display result, set rest timer interval
+ */
+function calculateBMI(silent = false) {
+  const height = parseFloat(document.getElementById('bmi-height').value);
+  const weight = parseFloat(document.getElementById('bmi-weight').value);
+  const age    = parseInt(document.getElementById('bmi-age').value);
+  const gender = document.getElementById('bmi-gender').value;
+
+  if (!height || !weight || height < 50 || weight < 10) {
+    if (!silent) showToast('Please enter valid height and weight', 'warn');
+    return;
+  }
+
+  // Core BMI formula
+  const heightM = height / 100; // convert cm to meters
+  const bmi     = weight / (heightM * heightM);
+
+  state.bmi = parseFloat(bmi.toFixed(1));
+  state.profile = { height, weight, age, gender };
+  saveToStorage();
+
+  // Determine category
+  let cat, catColor, advice, restMinutes, restEmoji, restReason;
+
+  if (bmi < 18.5) {
+    cat         = 'UNDERWEIGHT';
+    catColor    = 'var(--blue)';
+    advice      = 'You are underweight. Ensure adequate nutrition before trekking. High risk of fatigue and cold injury at altitude.';
+    restMinutes = 15;
+    restEmoji   = '🍎';
+    restReason  = 'Underweight individuals tire faster. Short, frequent rests conserve energy.';
+    state.bmiCategory = 'underweight';
+  } else if (bmi < 25) {
+    cat         = 'NORMAL WEIGHT';
+    catColor    = 'var(--green)';
+    advice      = 'Excellent! Normal BMI is ideal for trekking. You can handle moderate altitudes well with proper acclimatization.';
+    restMinutes = 25;
+    restEmoji   = '💪';
+    restReason  = 'Normal BMI allows longer activity intervals. Take rests to maintain peak performance.';
+    state.bmiCategory = 'normal';
+  } else if (bmi < 30) {
+    cat         = 'OVERWEIGHT';
+    catColor    = 'var(--amber)';
+    advice      = 'Overweight BMI increases cardiac stress at altitude. Take frequent breaks and avoid steep ascents at speed.';
+    restMinutes = 10;
+    restEmoji   = '⚠️';
+    restReason  = 'Overweight increases cardiovascular load at altitude. Frequent short rests are critical.';
+    state.bmiCategory = 'overweight';
+  } else {
+    cat         = 'OBESE';
+    catColor    = 'var(--red)';
+    advice      = 'Obese BMI presents serious risks above 3000m. Consult a doctor before high-altitude trekking. Monitor SpO₂ constantly.';
+    restMinutes = 15;
+    restEmoji   = '🔴';
+    restReason  = 'Obese BMI requires careful exertion management. Regular rests prevent cardiac overload.';
+    state.bmiCategory = 'obese';
+  }
+
+  // Show result card
+  document.getElementById('bmi-result-card').style.display = 'block';
+  document.getElementById('bmi-val').textContent  = bmi.toFixed(1);
+  document.getElementById('bmi-val').style.color  = catColor;
+  document.getElementById('bmi-cat').textContent  = cat;
+  document.getElementById('bmi-cat').style.color  = catColor;
+  document.getElementById('bmi-advice').textContent = advice;
+
+  // Position needle on gauge (BMI 10–40 range mapped to 0–100%)
+  const needlePct = Math.min(Math.max((bmi - 10) / 30 * 100, 0), 100);
+  document.getElementById('bmi-needle').style.left = needlePct + '%';
+
+  // Rest schedule display
+  document.getElementById('rest-sched-icon').textContent = restEmoji;
+  document.getElementById('rest-interval-text').textContent = `Every ${restMinutes} minutes`;
+  document.getElementById('rest-reason-text').textContent   = restReason;
+
+  // Start rest timer with the correct interval
+  startRestTimer(restMinutes * 60);
+
+  if (!silent) showToast(`BMI: ${bmi.toFixed(1)} — ${cat}`, 'info');
+}
+
+// ================================================================
+// REST TIMER
+// ================================================================
+
+/**
+ * Start countdown timer that fires a rest reminder modal
+ * @param {number} totalSeconds - interval between rest reminders
+ */
+function startRestTimer(totalSeconds) {
+  // Clear any existing timer
+  if (state.restInterval) clearInterval(state.restInterval);
+
+  state.restTotal   = totalSeconds;
+  state.restSeconds = totalSeconds;
+
+  updateRestDisplay();
+
+  // Kick off interval
+  state.restInterval = setInterval(() => {
+    state.restSeconds--;
+    updateRestDisplay();
+
+    if (state.restSeconds <= 0) {
+      // Fire rest reminder
+      showRestModal();
+      state.restSeconds = state.restTotal; // reset
+    }
+  }, 1000);
+}
+
+function updateRestDisplay() {
+  const s = state.restSeconds;
+  const m = Math.floor(s / 60);
+  const sec = s % 60;
+  const timeStr = `${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
+
+  document.getElementById('rest-display').textContent = timeStr;
+
+  // Update circular progress
+  const circumference = 163;
+  const progress = 1 - (s / state.restTotal);
+  document.getElementById('rest-circle').style.strokeDashoffset = circumference * (1 - progress);
+
+  // Update rest card message
+  const catMessages = {
+    underweight: `Next rest in ${timeStr} — Stay warm and hydrated`,
+    normal:      `Next rest in ${timeStr} — You're doing great!`,
+    overweight:  `Rest due in ${timeStr} — Keep your pace steady`,
+    obese:       `Rest due in ${timeStr} — Monitor your breathing`
+  };
+  const cat = state.bmiCategory || 'normal';
+  document.getElementById('rest-msg').textContent = catMessages[cat] || `Next rest: ${timeStr}`;
+}
+
+function showRestModal() {
+  const emojis = { underweight:'🍎', normal:'💪', overweight:'⚠️', obese:'🔴' };
+  const msgs = {
+    underweight: 'Time for a 5-minute rest. Eat a snack, hydrate, and let your muscles recover. Your lightweight frame needs frequent energy top-ups!',
+    normal:      'Great progress! Take a 5–10 minute rest. Stretch, hydrate, and take in the view. Your body is ready for more!',
+    overweight:  'Rest break! Your cardiovascular system needs relief at altitude. Sit down, breathe deeply, and hydrate well. Don\'t rush.',
+    obese:       'Mandatory rest! Your heart has been working hard. Sit in a comfortable position, breathe slowly, and measure your heart rate before continuing.'
+  };
+  const cat = state.bmiCategory || 'normal';
+  document.getElementById('rest-modal-emoji').textContent = emojis[cat] || '😮‍💨';
+  document.getElementById('rest-modal-msg').textContent   = msgs[cat] || 'Time to rest!';
+  document.getElementById('modal-rest').classList.add('open');
+
+  sendNotification('⏰ Rest Reminder', msgs[cat], false);
+
+  // Vibrate on mobile
+  if (navigator.vibrate) navigator.vibrate([300, 100, 300]);
+}
+
+function dismissRestModal() {
+  document.getElementById('modal-rest').classList.remove('open');
+}
+
+// ================================================================
+// SESSION MANAGEMENT
+// ================================================================
+
+function startSession() {
+  state.sessionStart  = new Date();
+  state.sessionActive = true;
+  state.hrHistory     = [];
+  state.spo2History   = [];
+  state.altHistory    = [];
+  state.labels        = [];
+  state.routePoints   = [];
+
+  // Update timer every second
+  state.sessionTimer = setInterval(updateSessionClock, 1000);
+  console.log('[TrekSafe] Session started');
+}
+
+function endSession() {
+  clearInterval(state.sessionTimer);
+  if (!state.sessionStart || state.hrHistory.length < 2) return;
+
+  // Build session summary
+  const session = {
+    id:        Date.now(),
+    startTime: state.sessionStart.toISOString(),
+    endTime:   new Date().toISOString(),
+    duration:  Math.round((Date.now() - state.sessionStart) / 60000), // minutes
+    avgHR:     avg(state.hrHistory.filter(v => v > 0)),
+    maxHR:     Math.max(...state.hrHistory.filter(v => v > 0), 0),
+    minSPO2:   Math.min(...state.spo2History.filter(v => v > 0), 100),
+    maxAlt:    Math.max(...state.altHistory, 0),
+    emergency: state.emergencyActive,
+    risk:      state.riskLevel,
+    route:     state.routePoints.slice(0, 20) // store first 20 GPS points
+  };
+
+  state.sessions.unshift(session);
+  if (state.sessions.length > 50) state.sessions.pop(); // keep last 50
+  saveToStorage();
+  renderHistory();
+
+  state.sessionActive = false;
+  console.log('[TrekSafe] Session saved:', session);
+}
+
+function logEmergencyEvent(reason) {
+  // Mark current session as emergency
+  if (state.sessions.length > 0) {
+    state.sessions[0].emergency = true;
+    state.sessions[0].risk = 'HIGH';
+    saveToStorage();
+    renderHistory();
+  }
+}
+
+function updateSessionClock() {
+  if (!state.sessionStart || !state.sessionActive) return;
+  const elapsed = Math.floor((Date.now() - state.sessionStart) / 1000);
+  const h = Math.floor(elapsed / 3600);
+  const m = Math.floor((elapsed % 3600) / 60);
+  const s = elapsed % 60;
+  document.getElementById('dash-time').textContent =
+    `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+}
+
+function avg(arr) {
+  if (!arr.length) return 0;
+  return Math.round(arr.reduce((a,b) => a+b, 0) / arr.length);
+}
+
+// ================================================================
+// HISTORY & SESSIONS
+// ================================================================
+
+function renderHistory() {
+  const list = document.getElementById('history-list');
+  if (!state.sessions.length) {
+    list.innerHTML = '<div style="text-align:center;padding:40px 20px;color:var(--text-muted)"><div style="font-size:48px;margin-bottom:12px">📊</div><div style="font-family:var(--font-hud);font-size:12px;letter-spacing:2px;margin-bottom:8px">NO SESSIONS YET</div><div style="font-size:12px">Sessions are automatically logged when connected to ESP32</div></div>';
+    return;
+  }
+
+  list.innerHTML = state.sessions.map(s => {
+    const date    = new Date(s.startTime);
+    const dateStr = date.toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
+    const timeStr = date.toLocaleTimeString('en-IN', { hour:'2-digit', minute:'2-digit' });
+    const badge   = s.emergency ? 'danger' : s.risk === 'WARN' ? 'warn' : 'safe';
+    const badgeTxt= s.emergency ? 'EMERGENCY' : s.risk === 'HIGH' ? 'HIGH RISK' : s.risk === 'WARN' ? 'CAUTION' : 'SAFE';
+
+    return `
+      <div class="session-item">
+        <div style="display:flex;align-items:center;justify-content:space-between">
+          <div class="session-date">📅 ${dateStr} at ${timeStr}</div>
+          <span class="session-badge ${badge}">${badgeTxt}</span>
+        </div>
+        <div class="session-stats">
+          <div class="session-stat">⏱️ <span>${s.duration || 0}</span> min</div>
+          <div class="session-stat">💓 Avg <span>${s.avgHR || '—'}</span> BPM</div>
+          <div class="session-stat">🫁 Min <span>${s.minSPO2 < 100 ? s.minSPO2 : '—'}</span>% SpO₂</div>
+          <div class="session-stat">🏔️ Max <span>${s.maxAlt || '—'}</span>m</div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function clearHistory() {
+  if (!confirm('Clear all trek history? This cannot be undone.')) return;
+  state.sessions = [];
+  saveToStorage();
+  renderHistory();
+  showToast('History cleared', 'info');
+}
+
+// ================================================================
+// CONTACTS & SETTINGS
+// ================================================================
+
+function openAddContact() {
+  document.getElementById('contact-name-input').value  = '';
+  document.getElementById('contact-phone-input').value = '';
+  document.getElementById('modal-contact').classList.add('open');
+}
+
+function saveContact() {
+  const name  = document.getElementById('contact-name-input').value.trim();
+  const phone = document.getElementById('contact-phone-input').value.trim();
+
+  if (!name || !phone) {
+    showToast('Enter both name and phone number', 'warn');
+    return;
+  }
+
+  state.contacts.push({ id: Date.now(), name, phone });
+  saveToStorage();
+  renderContacts();
+  closeModal('modal-contact');
+  showToast(`Contact "${name}" saved`, 'info');
+}
+
+function deleteContact(id) {
+  state.contacts = state.contacts.filter(c => c.id !== id);
+  saveToStorage();
+  renderContacts();
+}
+
+function renderContacts() {
+  const list = document.getElementById('contacts-list');
+  if (!state.contacts.length) {
+    list.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-muted);font-size:12px">No contacts saved</div>';
+    return;
+  }
+  list.innerHTML = state.contacts.map(c => `
+    <div class="contact-item">
+      <div class="contact-avatar">👤</div>
+      <div class="contact-info">
+        <div class="contact-name">${c.name}</div>
+        <div class="contact-phone">${c.phone}</div>
+      </div>
+      <a href="tel:${c.phone}" class="btn btn-sm btn-outline" style="margin-right:4px">📞</a>
+      <button class="contact-del" onclick="deleteContact(${c.id})">🗑️</button>
+    </div>
+  `).join('');
+}
+
+function saveSettings() {
+  state.settings.autoSMS    = document.getElementById('toggle-sms').checked;
+  state.settings.spo2Alert  = document.getElementById('toggle-spo2-alert').checked;
+  state.settings.hrAlert    = document.getElementById('toggle-hr-alert').checked;
+  state.settings.fallAlert  = document.getElementById('toggle-fall-alert').checked;
+  saveToStorage();
+}
+
+// ================================================================
+// CHARTS (Chart.js)
+// ================================================================
+
+let chartHR   = null;
+let chartSPO2 = null;
+let chartALT  = null;
+const MAX_POINTS = 30; // rolling window
+
+const chartDefaults = {
+  responsive: true,
+  maintainAspectRatio: false,
+  animation: { duration: 300 },
+  plugins: { legend: { display: false } },
+  scales: {
+    x: {
+      grid:  { color: 'rgba(30,45,74,0.8)' },
+      ticks: { color: '#3a5068', font: { size: 9 } }
+    },
+    y: {
+      grid:  { color: 'rgba(30,45,74,0.8)' },
+      ticks: { color: '#3a5068', font: { size: 9 } }
+    }
+  },
+  elements: {
+    point: { radius: 2, hitRadius: 8 },
+    line:  { tension: 0.4, borderWidth: 2 }
+  }
+};
+
+function initCharts() {
+  Chart.defaults.color = '#6b8ba4';
+
+  // Heart Rate chart
+  chartHR = new Chart(document.getElementById('chart-hr'), {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [{
+        data: [],
+        borderColor: '#00e676',
+        backgroundColor: 'rgba(0,230,118,0.08)',
+        fill: true
+      }]
+    },
+    options: {
+      ...chartDefaults,
+      scales: {
+        ...chartDefaults.scales,
+        y: { ...chartDefaults.scales.y, min: 40, max: 160,
+          ticks: { ...chartDefaults.scales.y.ticks, callback: v => v + ' bpm' } }
+      }
+    }
+  });
+
+  // SpO2 chart
+  chartSPO2 = new Chart(document.getElementById('chart-spo2'), {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [{
+        data: [],
+        borderColor: '#38bdf8',
+        backgroundColor: 'rgba(56,189,248,0.08)',
+        fill: true
+      }]
+    },
+    options: {
+      ...chartDefaults,
+      scales: {
+        ...chartDefaults.scales,
+        y: { ...chartDefaults.scales.y, min: 85, max: 100,
+          ticks: { ...chartDefaults.scales.y.ticks, callback: v => v + '%' } }
+      }
+    }
+  });
+
+  // Altitude chart
+  chartALT = new Chart(document.getElementById('chart-alt'), {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [{
+        data: [],
+        borderColor: '#ffab00',
+        backgroundColor: 'rgba(255,171,0,0.08)',
+        fill: true
+      }]
+    },
+    options: {
+      ...chartDefaults,
+      scales: {
+        ...chartDefaults.scales,
+        y: { ...chartDefaults.scales.y,
+          ticks: { ...chartDefaults.scales.y.ticks, callback: v => v + 'm' } }
+      }
+    }
+  });
+}
+
+function updateCharts() {
+  const d = state.data;
+  const now = new Date().toLocaleTimeString('en-IN', { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+
+  // Push data
+  state.hrHistory.push(d.heartRate);
+  state.spo2History.push(d.spo2);
+  state.altHistory.push(d.altitude);
+  state.labels.push(now);
+
+  // Keep rolling window
+  if (state.hrHistory.length > MAX_POINTS) {
+    state.hrHistory.shift();
+    state.spo2History.shift();
+    state.altHistory.shift();
+    state.labels.shift();
+  }
+
+  // Update Chart.js datasets
+  [chartHR, chartSPO2, chartALT].forEach((chart, i) => {
+    if (!chart) return;
+    const dataArr = [state.hrHistory, state.spo2History, state.altHistory][i];
+    chart.data.labels = [...state.labels];
+    chart.data.datasets[0].data = [...dataArr];
+    chart.update('none'); // 'none' = no animation for live data
+  });
+}
+
+// ================================================================
+// MAP INITIALIZATION
+// ================================================================
+
+function initMap() {
+  if (state.mapInitialized || !document.getElementById('map-container')) return;
+
+  try {
+    state.map = L.map('map-container', {
+      center: [state.data.latitude || 17.385, state.data.longitude || 78.487],
+      zoom: 14,
+      zoomControl: true,
+      attributionControl: false
+    });
+
+    // Dark tile layer
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      maxZoom: 19,
+      attribution: '©OpenStreetMap ©CartoDB'
+    }).addTo(state.map);
+
+    L.control.attribution({ prefix: false }).addTo(state.map);
+
+    state.mapInitialized = true;
+    console.log('[Map] Initialized');
+  } catch (e) {
+    console.error('[Map] Init error:', e);
+  }
+}
+
+// ================================================================
+// DEMO MODE (Simulates ESP32 data for testing)
+// ================================================================
+
+let demoAngle = 0;
+let demoAlt   = 1500;
+let demoLat   = 17.385012;
+let demoLon   = 78.486671;
+let demoFall  = 0;
+let demoSOS   = 0;
+
+function startDemo() {
+  if (state.demoInterval) stopDemo();
+  onConnected();
+  showToast('Demo mode started! Simulating ESP32 data', 'info');
+
+  state.demoInterval = setInterval(() => {
+    // Simulate realistic trekking data with variation
+    demoAngle += 0.1;
+    demoAlt   += (Math.random() - 0.3) * 8; // generally ascending
+    demoAlt    = Math.max(800, Math.min(5000, demoAlt));
+    demoLat   += 0.00002;
+    demoLon   += 0.00001;
+
+    const hr   = Math.round(72 + Math.sin(demoAngle) * 15 + Math.random() * 10);
+    const spo2 = Math.round(97 - (demoAlt > 3000 ? (demoAlt - 3000) / 200 : 0) + Math.random() * 2 - 1);
+    const temp = parseFloat((22 - demoAlt / 300 + Math.random() * 2).toFixed(1));
+    const hum  = Math.round(60 + Math.sin(demoAngle * 0.5) * 15);
+
+    const packet = [
+      demoLat.toFixed(6),
+      demoLon.toFixed(6),
+      demoAlt.toFixed(1),
+      temp,
+      Math.min(100, Math.max(0, hum)),
+      Math.min(220, Math.max(40, hr)),
+      Math.min(100, Math.max(70, spo2)),
+      demoFall,
+      demoSOS
+    ].join(',');
+
+    parseAndUpdate(packet);
+    demoFall = 0; // reset transients
+    demoSOS  = 0;
+  }, 1500);
+}
+
+function stopDemo() {
+  if (state.demoInterval) {
+    clearInterval(state.demoInterval);
+    state.demoInterval = null;
+  }
+  onDisconnected();
+}
+
+function simFall() {
+  demoFall = 1;
+  showToast('Simulating fall detection…', 'warn');
+}
+
+// ================================================================
+// NAVIGATION
+// ================================================================
+
+function showTab(tabName) {
+  // Hide all screens
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+
+  // Show target
+  const screen = document.getElementById('screen-' + tabName);
+  if (screen) screen.classList.add('active');
+
+  const navItem = document.getElementById('nav-' + tabName);
+  if (navItem) navItem.classList.add('active');
+
+  // Lazy-init map when switching to map tab
+  if (tabName === 'map' && !state.mapInitialized) {
+    setTimeout(initMap, 100);
+  }
+}
+
+// ================================================================
+// MODAL HELPERS
+// ================================================================
+
+function openModal(id) { document.getElementById(id).classList.add('open'); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+// Close modals on overlay click
+document.querySelectorAll('.modal-overlay').forEach(overlay => {
+  overlay.addEventListener('click', e => {
+    if (e.target === overlay) overlay.classList.remove('open');
+  });
+});
+
+// ================================================================
+// TOAST NOTIFICATIONS
+// ================================================================
+
+function showToast(message, type = 'info') {
+  const container = document.getElementById('toast-container');
+  const toast     = document.createElement('div');
+  toast.className = `toast ${type}`;
+  const icons = { danger:'🚨', warn:'⚠️', info:'ℹ️' };
+  toast.innerHTML = `<span>${icons[type] || 'ℹ️'}</span><span>${message}</span>`;
+  container.appendChild(toast);
+  setTimeout(() => toast.remove(), 4200);
+}
+
+// ================================================================
+// UTILITY
+// ================================================================
+
+function formatTime(date) {
+  return date.toLocaleTimeString('en-IN', { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+}
+</script>
+</body>
+</html>
